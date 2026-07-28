@@ -1,0 +1,12 @@
+{
+  "name": "elitewear-pos-root",
+  "version": "1.0.0",
+  "description": "Root configuration and script helpers for EliteWear POS",
+  "scripts": {
+    "install:all": "npm install --prefix frontend --legacy-peer-deps",
+    "install:frontend": "npm install --prefix frontend --legacy-peer-deps",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "build:frontend": "npm run build --prefix frontend",
+    "dev": "npm run dev:frontend"
+  }
+}
