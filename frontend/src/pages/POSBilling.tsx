@@ -11,7 +11,7 @@ export const POSBilling: React.FC = () => {
   const { user } = useAuth();
   const {
     items, customer, couponCode, cartNotes, heldCarts,
-    addToCart, removeFromCart, updateQuantity, updateDiscount,
+    addToCart, removeFromCart, updateQuantity, updateDiscount, updateGst,
     setCustomer, setCouponCode, setCartNotes, clearCart, holdCart,
     resumeCart, deleteHeldCart, getTotals
   } = useCart();
@@ -21,6 +21,14 @@ export const POSBilling: React.FC = () => {
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  // Track which cart item row is expanded for inline editing
+  const [expandedItemKey, setExpandedItemKey] = useState<string | null>(null);
+  // Overall bill discount
+  const [overallDiscType, setOverallDiscType] = useState<'pct' | 'flat'>('pct');
+  const [overallDiscValue, setOverallDiscValue] = useState('');
+  // Flow: FinalReview → Payment → Confirm
+  const [showFinalReview, setShowFinalReview] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   // CRM Search States
   const [customerSearch, setCustomerSearch] = useState('');
@@ -37,6 +45,46 @@ export const POSBilling: React.FC = () => {
   const [cardPaid, setCardPaid] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Manual / Custom Item Modal State
+  const [showManualItemModal, setShowManualItemModal] = useState(false);
+  const [manualName, setManualName] = useState('');
+  const [manualCode, setManualCode] = useState('');
+  const [manualPrice, setManualPrice] = useState('');
+  const [manualMrp, setManualMrp] = useState('');
+  const [manualDiscount, setManualDiscount] = useState('0');
+  const [manualSize, setManualSize] = useState('M');
+  const [manualColor, setManualColor] = useState('Custom');
+  const [manualGst, setManualGst] = useState('5');
+
+  const handleAddManualItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualName || !manualPrice) return;
+    const priceNum = parseFloat(manualPrice) || 0;
+    const mrpNum = parseFloat(manualMrp) || priceNum;
+    const customProduct = {
+      id: Date.now(),
+      name: manualName,
+      barcode: manualCode || `MANUAL-${Date.now().toString().slice(-6)}`,
+      sku: manualCode || `MANUAL-${Date.now().toString().slice(-6)}`,
+      sellingPrice: priceNum,
+      mrp: mrpNum,
+      discountPercentage: Math.max(0, Math.min(100, parseFloat(manualDiscount) || 0)),
+      gstPercentage: parseFloat(manualGst) || 5,
+      size: manualSize || 'Free Size',
+      color: manualColor || 'Custom',
+      stock: 999
+    };
+    addToCart(customProduct, customProduct.size, customProduct.color);
+    setManualName('');
+    setManualCode('');
+    setManualPrice('');
+    setManualMrp('');
+    setManualDiscount('0');
+    setManualSize('M');
+    setManualColor('Custom');
+    setShowManualItemModal(false);
+  };
+
   // Printing & Post-Sale Invoice State
   const [invoiceDetails, setInvoiceDetails] = useState<any>(null);
   const [printFormat, setPrintFormat] = useState<'thermal_80mm' | 'a4'>('thermal_80mm');
@@ -45,8 +93,22 @@ export const POSBilling: React.FC = () => {
   // Scanning Ref
   const scanInputRef = useRef<HTMLInputElement>(null);
 
-  // Calculations
-  const totals = getTotals();
+  // Calculations — includes overall bill discount on top of per-item discounts
+  const totals = (() => {
+    const base = getTotals();
+    const overallVal = parseFloat(overallDiscValue) || 0;
+    const extraDisc = overallDiscType === 'pct'
+      ? base.grandTotal * (overallVal / 100)
+      : Math.min(overallVal, base.grandTotal);
+    const grandTotal = Math.max(0, Math.round((base.grandTotal - extraDisc) * 100) / 100);
+    return {
+      subtotal: base.subtotal,
+      discountTotal: Math.round((base.discountTotal + extraDisc) * 100) / 100,
+      gstTotal: base.gstTotal,
+      grandTotal,
+      extraDisc: Math.round(extraDisc * 100) / 100,
+    };
+  })();
 
   // Load Categories & Brands
   const loadFilters = async () => {
@@ -70,7 +132,10 @@ export const POSBilling: React.FC = () => {
   const searchCatalog = async (query: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/products?search=${query}`);
+      const token = localStorage.getItem('elite_token');
+      const res = await fetch(`/api/products?search=${encodeURIComponent(query)}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
       if (res.ok) {
         const data = await res.json();
         setProducts(data);
@@ -106,7 +171,10 @@ export const POSBilling: React.FC = () => {
   // Simulating Barcode Scan
   const handleBarcodeScan = async (barcodeVal: string) => {
     try {
-      const res = await fetch(`/api/products/barcode/${barcodeVal}`);
+      const token = localStorage.getItem('elite_token');
+      const res = await fetch(`/api/products/barcode/${barcodeVal}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
       if (res.ok) {
         const prod = await res.json();
         addToCart(prod, prod.size, prod.color);
@@ -358,6 +426,17 @@ export const POSBilling: React.FC = () => {
               </button>
             </div>
             <button type="submit" className="glass-btn-primary py-2.5">Search</button>
+            <button
+              type="button"
+              onClick={() => {
+                setManualName(searchQuery);
+                setShowManualItemModal(true);
+              }}
+              className="glass-btn-secondary py-2.5 text-xs flex items-center gap-1 shrink-0 dark:border-yellow-400/30 text-yellow-500 font-bold"
+              title="Add Custom / Unlisted Cloth Item"
+            >
+              <Plus className="w-4 h-4" /> Manual Item
+            </button>
           </form>
 
           {/* Quick Categories Bar */}
@@ -393,47 +472,67 @@ export const POSBilling: React.FC = () => {
           {loading ? (
             <div className="flex justify-center py-12"><RefreshCw className="w-8 h-8 text-primary animate-spin" /></div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {products
-                .filter(p => !selectedCategory || (p.category && p.category.id === selectedCategory) || p.categoryId === selectedCategory)
-                .map((product) => (
-                  <motion.div
-                    key={product.id}
-                    whileHover={{ y: -2 }}
-                    className="glass-card p-4 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
-                    onClick={() => addToCart(product, product.size || 'M', product.color || 'Blue')}
+            <>
+              {products.filter(p => !selectedCategory || (p.category && p.category.id === selectedCategory) || p.categoryId === selectedCategory).length === 0 ? (
+                <div className="text-center py-16 space-y-4 glass-card p-8">
+                  <p className="text-slate-500 dark:text-slate-400 font-medium text-sm">
+                    {searchQuery ? `No catalog product found for "${searchQuery}"` : 'No products available in this category'}
+                  </p>
+                  <p className="text-xs text-slate-400">You can manually add custom cloth details (Name, Code & Price) directly to the cart.</p>
+                  <button
+                    onClick={() => {
+                      setManualName(searchQuery);
+                      setShowManualItemModal(true);
+                    }}
+                    className="glass-btn-primary mx-auto text-xs py-2.5 px-5"
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/30 text-primary uppercase">
-                          {product.color} | {product.size}
-                        </span>
-                        <span className={`text-[10px] font-semibold ${product.stock <= 5 ? 'text-danger' : 'text-slate-400'}`}>
-                          Stock: {product.stock}
-                        </span>
-                      </div>
-                      <h4 className="font-semibold text-sm line-clamp-2">{product.name}</h4>
-                      <p className="text-xs text-slate-400">SKU: {product.sku}</p>
-                    </div>
-                    
-                    <div className="flex items-end justify-between mt-4">
-                      <div>
-                        {product.discountPercentage > 0 && (
-                          <span className="text-[10px] line-through text-slate-400 font-sans block">
-                            ₹{product.mrp}
-                          </span>
-                        )}
-                        <span className="font-bold text-sm text-slate-900 dark:text-slate-100 font-sans">
-                          ₹{product.sellingPrice}
-                        </span>
-                      </div>
-                      <div className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors">
-                        <Plus className="w-4 h-4" />
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
-            </div>
+                    <Plus className="w-4 h-4" /> Add Custom Cloth Item to Cart
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {products
+                    .filter(p => !selectedCategory || (p.category && p.category.id === selectedCategory) || p.categoryId === selectedCategory)
+                    .map((product) => (
+                      <motion.div
+                        key={product.id}
+                        whileHover={{ y: -2 }}
+                        className="glass-card p-4 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
+                        onClick={() => addToCart(product, product.size || 'M', product.color || 'Blue')}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/30 text-primary uppercase">
+                              {product.color} | {product.size}
+                            </span>
+                            <span className={`text-[10px] font-semibold ${product.stock <= 5 ? 'text-danger' : 'text-slate-400'}`}>
+                              Stock: {product.stock}
+                            </span>
+                          </div>
+                          <h4 className="font-semibold text-sm line-clamp-2">{product.name}</h4>
+                          <p className="text-xs text-slate-400">SKU: {product.sku}</p>
+                        </div>
+                        
+                        <div className="flex items-end justify-between mt-4">
+                          <div>
+                            {product.discountPercentage > 0 && (
+                              <span className="text-[10px] line-through text-slate-400 font-sans block">
+                                ₹{product.mrp}
+                              </span>
+                            )}
+                            <span className="font-bold text-sm text-slate-900 dark:text-slate-100 font-sans">
+                              ₹{product.sellingPrice}
+                            </span>
+                          </div>
+                          <div className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors">
+                            <Plus className="w-4 h-4" />
+                          </div>
+                        </div>
+                      </motion.div>
+                    ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -510,51 +609,146 @@ export const POSBilling: React.FC = () => {
               <p className="text-sm">Empty Cart. Select clothing items.</p>
             </div>
           ) : (
-            items.map((item, index) => (
-              <div key={`${item.id}-${item.selectedSize}-${item.selectedColor}`} className="flex gap-3 justify-between items-start text-xs border-b border-slate-100 dark:border-slate-800/80 pb-3">
-                <div className="flex-1 space-y-1">
-                  <h4 className="font-semibold line-clamp-1">{item.name}</h4>
-                  <div className="flex gap-2 text-[10px]">
-                    <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded">
-                      Size: {item.selectedSize}
-                    </span>
-                    <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded">
-                      Color: {item.selectedColor}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="font-bold font-sans">₹{item.price}</span>
-                    {item.discountPercentage > 0 && (
-                      <span className="text-[10px] text-danger font-bold">({item.discountPercentage}% OFF)</span>
-                    )}
-                  </div>
-                </div>
+            items.map((item) => {
+              const itemKey = `${item.id}-${item.selectedSize}-${item.selectedColor}`;
+              const isExpanded = expandedItemKey === itemKey;
+              const lineTotal = (item.price * item.quantity * (1 - item.discountPercentage / 100));
+              return (
+                <div key={itemKey} className="border-b border-slate-100 dark:border-slate-800/80 pb-3 space-y-1.5">
+                  {/* ── Row 1: Name + qty controls + delete ── */}
+                  <div className="flex gap-3 justify-between items-start text-xs">
+                    <div className="flex-1 space-y-1 min-w-0">
+                      <h4 className="font-semibold line-clamp-1">{item.name}</h4>
+                      <div className="flex gap-2 text-[10px]">
+                        <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded">
+                          Size: {item.selectedSize}
+                        </span>
+                        <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded">
+                          Color: {item.selectedColor}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="font-bold font-sans">₹{item.price}</span>
+                        {item.discountPercentage > 0 && (
+                          <span className="text-[10px] text-danger font-bold">({item.discountPercentage}% OFF)</span>
+                        )}
+                        <span className="text-[10px] text-slate-400">GST: {item.gstPercentage}%</span>
+                        <span className="ml-auto text-[10px] font-bold text-emerald-500">= ₹{lineTotal.toFixed(2)}</span>
+                      </div>
+                    </div>
 
-                <div className="flex flex-col items-end gap-2 shrink-0">
-                  <div className="flex items-center border border-slate-200 dark:border-slate-800 rounded-lg">
-                    <button 
-                      onClick={() => updateQuantity(item.id, item.selectedSize, item.selectedColor, item.quantity - 1)}
-                      className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="w-7 text-center font-bold text-xs">{item.quantity}</span>
-                    <button 
-                      onClick={() => updateQuantity(item.id, item.selectedSize, item.selectedColor, item.quantity + 1)}
-                      className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
+                    <div className="flex flex-col items-end gap-2 shrink-0">
+                      <div className="flex items-center border border-slate-200 dark:border-slate-800 rounded-lg">
+                        <button
+                          onClick={() => updateQuantity(item.id, item.selectedSize, item.selectedColor, item.quantity - 1)}
+                          className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-7 text-center font-bold text-xs">{item.quantity}</span>
+                        <button
+                          onClick={() => updateQuantity(item.id, item.selectedSize, item.selectedColor, item.quantity + 1)}
+                          className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <div className="flex gap-1">
+                        {/* Edit Discount/GST toggle button */}
+                        <button
+                          onClick={() => setExpandedItemKey(isExpanded ? null : itemKey)}
+                          title="Edit Discount & GST"
+                          className={`p-1 rounded text-[10px] font-bold border transition-colors ${
+                            isExpanded
+                              ? 'bg-yellow-500/20 border-yellow-400/50 text-yellow-500'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          %
+                        </button>
+                        <button
+                          onClick={() => removeFromCart(item.id, item.selectedSize, item.selectedColor)}
+                          className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 text-danger rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <button 
-                    onClick={() => removeFromCart(item.id, item.selectedSize, item.selectedColor)}
-                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 text-danger rounded"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+
+                  {/* ── Row 2: Inline Discount & GST editor (visible when expanded) ── */}
+                  {isExpanded && (
+                    <div className="flex gap-2 px-1 pt-1 pb-0.5 bg-yellow-500/5 border border-yellow-400/20 rounded-xl">
+                      <div className="flex-1">
+                        <label className="text-[9px] font-bold text-yellow-600 uppercase block mb-0.5">Discount %</label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="1"
+                            value={item.discountPercentage}
+                            onChange={(e) =>
+                              updateDiscount(item.id, item.selectedSize, item.selectedColor, parseFloat(e.target.value) || 0)
+                            }
+                            className="w-full px-2 py-1 text-xs rounded-lg border border-yellow-400/30 bg-white/60 dark:bg-slate-900/60 text-center font-bold focus:outline-none focus:ring-1 focus:ring-yellow-400"
+                          />
+                          <span className="text-[10px] text-slate-400">%</span>
+                        </div>
+                        <div className="flex gap-1 mt-1">
+                          {[0, 5, 10, 15, 20].map(v => (
+                            <button
+                              key={v}
+                              onClick={() => updateDiscount(item.id, item.selectedSize, item.selectedColor, v)}
+                              className={`flex-1 py-0.5 rounded text-[9px] font-bold transition-colors ${
+                                item.discountPercentage === v
+                                  ? 'bg-yellow-500 text-white'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-yellow-100'
+                              }`}
+                            >
+                              {v}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="w-px bg-yellow-400/20 self-stretch" />
+                      <div className="flex-1">
+                        <label className="text-[9px] font-bold text-blue-500 uppercase block mb-0.5">GST %</label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="0"
+                            max="28"
+                            step="1"
+                            value={item.gstPercentage}
+                            onChange={(e) =>
+                              updateGst(item.id, item.selectedSize, item.selectedColor, parseFloat(e.target.value) || 0)
+                            }
+                            className="w-full px-2 py-1 text-xs rounded-lg border border-blue-400/30 bg-white/60 dark:bg-slate-900/60 text-center font-bold focus:outline-none focus:ring-1 focus:ring-blue-400"
+                          />
+                          <span className="text-[10px] text-slate-400">%</span>
+                        </div>
+                        <div className="flex gap-1 mt-1">
+                          {[0, 5, 12, 18, 28].map(v => (
+                            <button
+                              key={v}
+                              onClick={() => updateGst(item.id, item.selectedSize, item.selectedColor, v)}
+                              className={`flex-1 py-0.5 rounded text-[9px] font-bold transition-colors ${
+                                item.gstPercentage === v
+                                  ? 'bg-blue-500 text-white'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-blue-100'
+                              }`}
+                            >
+                              {v}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -587,6 +781,39 @@ export const POSBilling: React.FC = () => {
             />
           </div>
 
+          {/* Overall Bill Discount */}
+          <div className="p-2 rounded-xl bg-yellow-500/5 border border-yellow-400/20 space-y-1.5">
+            <p className="text-[9px] font-bold text-yellow-600 uppercase">Overall Bill Discount</p>
+            <div className="flex gap-1.5 items-center">
+              <button
+                onClick={() => setOverallDiscType('pct')}
+                className={`px-2 py-1 rounded text-[9px] font-bold border transition-colors ${
+                  overallDiscType === 'pct' ? 'bg-yellow-500 text-white border-yellow-500' : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                }`}
+              >%</button>
+              <button
+                onClick={() => setOverallDiscType('flat')}
+                className={`px-2 py-1 rounded text-[9px] font-bold border transition-colors ${
+                  overallDiscType === 'flat' ? 'bg-yellow-500 text-white border-yellow-500' : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                }`}
+              >₹ Flat</button>
+              <input
+                type="number"
+                min="0"
+                placeholder={overallDiscType === 'pct' ? '0 %' : '0 ₹'}
+                value={overallDiscValue}
+                onChange={(e) => setOverallDiscValue(e.target.value)}
+                className="flex-1 px-2 py-1 text-xs rounded-lg border border-yellow-400/30 bg-white/60 dark:bg-slate-900/60 font-bold text-center focus:outline-none focus:ring-1 focus:ring-yellow-400"
+              />
+              {overallDiscValue && (
+                <button onClick={() => setOverallDiscValue('')} className="text-[10px] text-slate-400 hover:text-danger">✕</button>
+              )}
+            </div>
+            {totals.extraDisc > 0 && (
+              <p className="text-[9px] text-yellow-600 font-bold">-₹{totals.extraDisc} extra off applied</p>
+            )}
+          </div>
+
           <div className="flex justify-between text-base font-bold pt-2 border-t border-slate-200 dark:border-slate-800">
             <span>Grand Total</span>
             <span className="text-primary font-sans">₹{totals.grandTotal}</span>
@@ -614,11 +841,11 @@ export const POSBilling: React.FC = () => {
         </div>
         <button 
           type="button" 
-          onClick={() => setShowPayment(true)}
+          onClick={() => setShowFinalReview(true)}
           disabled={items.length === 0}
           className="w-full py-4 mt-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black uppercase tracking-wider text-xs flex items-center justify-center gap-1.5 transition-all shadow-xl shadow-emerald-600/20 disabled:opacity-50"
         >
-          <CreditCard className="w-5 h-5" /> Generate Billing Receipt
+          <CreditCard className="w-5 h-5" /> Review &amp; Checkout →
         </button>
       </div>
 
@@ -671,6 +898,273 @@ export const POSBilling: React.FC = () => {
                 <button type="submit" className="flex-1 glass-btn-primary">Register</button>
               </div>
             </form>
+          </motion.div>
+        </div>
+      )}
+
+      {/* MANUAL / CUSTOM ITEM MODAL */}
+      {showManualItemModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-30 flex items-center justify-center p-4">
+          <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} className="glass-card max-w-md w-full p-6 space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-200 dark:border-yellow-400/20 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  Add Manual Cloth Item
+                </h3>
+                <p className="text-xs text-slate-400">Enter details for unlisted or custom clothing items</p>
+              </div>
+              <button 
+                onClick={() => setShowManualItemModal(false)}
+                className="text-slate-400 hover:text-slate-200 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleAddManualItem} className="space-y-4">
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Cloth / Item Name *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Custom Silk Kurta, Designer Blazer..."
+                  value={manualName}
+                  onChange={(e) => setManualName(e.target.value)}
+                  className="glass-input text-xs"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Item Code / SKU</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. CUST-001"
+                    value={manualCode}
+                    onChange={(e) => setManualCode(e.target.value)}
+                    className="glass-input text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Selling Price (₹) *</label>
+                  <input
+                    type="number"
+                    placeholder="e.g. 1500"
+                    value={manualPrice}
+                    onChange={(e) => setManualPrice(e.target.value)}
+                    className="glass-input text-xs font-bold"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">MRP (₹)</label>
+                  <input
+                    type="number"
+                    placeholder="e.g. 1500"
+                    value={manualMrp}
+                    onChange={(e) => setManualMrp(e.target.value)}
+                    className="glass-input text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-yellow-500 dark:text-yellow-400 uppercase block mb-1">Discount (%)</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    min="0"
+                    max="100"
+                    value={manualDiscount}
+                    onChange={(e) => setManualDiscount(e.target.value)}
+                    className="glass-input text-xs font-bold text-yellow-500 border-yellow-400/30"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Size</label>
+                  <select
+                    value={manualSize}
+                    onChange={(e) => setManualSize(e.target.value)}
+                    className="glass-input text-xs"
+                  >
+                    <option value="S">S</option>
+                    <option value="M">M</option>
+                    <option value="L">L</option>
+                    <option value="XL">XL</option>
+                    <option value="XXL">XXL</option>
+                    <option value="38">38</option>
+                    <option value="40">40</option>
+                    <option value="42">42</option>
+                    <option value="Free Size">Free Size</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">GST Tax (%)</label>
+                  <select
+                    value={manualGst}
+                    onChange={(e) => setManualGst(e.target.value)}
+                    className="glass-input text-xs"
+                  >
+                    <option value="0">0%</option>
+                    <option value="5">5%</option>
+                    <option value="12">12%</option>
+                    <option value="18">18%</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Color / Design</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Navy Blue, Embroidery, Plain..."
+                  value={manualColor}
+                  onChange={(e) => setManualColor(e.target.value)}
+                  className="glass-input text-xs"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-3 border-t border-slate-200 dark:border-yellow-400/20">
+                <button
+                  type="button"
+                  onClick={() => setShowManualItemModal(false)}
+                  className="flex-1 glass-btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 glass-btn-primary"
+                >
+                  Add to Cart
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+
+      {/* ── FINAL BILL REVIEW MODAL ── */}
+      {showFinalReview && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-30 flex items-center justify-center p-4 overflow-y-auto">
+          <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass-card max-w-2xl w-full p-6 space-y-5 my-8">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-yellow-400/20 pb-3">
+              <div>
+                <h3 className="font-black text-lg tracking-tight">📋 Final Bill Review</h3>
+                <p className="text-xs text-slate-400">Review &amp; modify before completing payment</p>
+              </div>
+              <button onClick={() => setShowFinalReview(false)} className="text-slate-400 hover:text-slate-200 font-bold text-sm">✕</button>
+            </div>
+
+            {/* Item-by-item list with inline edit */}
+            <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-1">
+              {items.map((item) => {
+                const itemKey = `${item.id}-${item.selectedSize}-${item.selectedColor}`;
+                const isExp = expandedItemKey === itemKey;
+                const lineTotal = item.price * item.quantity * (1 - item.discountPercentage / 100);
+                return (
+                  <div key={itemKey} className="border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-2">
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-sm line-clamp-1">{item.name}</p>
+                        <p className="text-[10px] text-slate-400">Size: {item.selectedSize} | Color: {item.selectedColor} | Qty: {item.quantity}</p>
+                        <p className="text-xs mt-0.5">
+                          <span className="font-bold">₹{item.price}</span>
+                          {item.discountPercentage > 0 && <span className="text-danger text-[10px] ml-1">- {item.discountPercentage}% off</span>}
+                          <span className="text-slate-400 text-[10px] ml-1">GST {item.gstPercentage}%</span>
+                          <span className="text-emerald-500 font-bold ml-2">= ₹{lineTotal.toFixed(2)}</span>
+                        </p>
+                      </div>
+                      <div className="flex gap-2 items-center shrink-0">
+                        <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg">
+                          <button onClick={() => updateQuantity(item.id, item.selectedSize, item.selectedColor, item.quantity - 1)} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-l-lg"><Minus className="w-3 h-3" /></button>
+                          <span className="w-7 text-center text-xs font-bold">{item.quantity}</span>
+                          <button onClick={() => updateQuantity(item.id, item.selectedSize, item.selectedColor, item.quantity + 1)} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-r-lg"><Plus className="w-3 h-3" /></button>
+                        </div>
+                        <button
+                          onClick={() => setExpandedItemKey(isExp ? null : itemKey)}
+                          className={`px-2 py-1 rounded text-[9px] font-bold border transition-colors ${
+                            isExp ? 'bg-yellow-500/20 border-yellow-400 text-yellow-500' : 'border-slate-300 dark:border-slate-700 text-slate-400'
+                          }`}
+                        >Edit %</button>
+                        <button onClick={() => removeFromCart(item.id, item.selectedSize, item.selectedColor)} className="p-1 text-danger hover:bg-danger/10 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    </div>
+
+                    {isExp && (
+                      <div className="flex gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex-1">
+                          <label className="text-[9px] font-bold text-yellow-600 uppercase block mb-1">Discount %</label>
+                          <div className="flex gap-1 flex-wrap">
+                            {[0,5,10,15,20,25,30].map(v => (
+                              <button key={v} onClick={() => updateDiscount(item.id, item.selectedSize, item.selectedColor, v)}
+                                className={`px-2 py-0.5 rounded text-[9px] font-bold ${
+                                  item.discountPercentage === v ? 'bg-yellow-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                                }`}>{v}%</button>
+                            ))}
+                            <input type="number" min="0" max="100" value={item.discountPercentage}
+                              onChange={(e) => updateDiscount(item.id, item.selectedSize, item.selectedColor, parseFloat(e.target.value)||0)}
+                              className="w-14 px-2 py-0.5 text-[10px] rounded border border-yellow-400/30 bg-white/60 dark:bg-slate-900/60 text-center font-bold focus:outline-none" />
+                          </div>
+                        </div>
+                        <div className="flex-1">
+                          <label className="text-[9px] font-bold text-blue-500 uppercase block mb-1">GST %</label>
+                          <div className="flex gap-1 flex-wrap">
+                            {[0,5,12,18,28].map(v => (
+                              <button key={v} onClick={() => updateGst(item.id, item.selectedSize, item.selectedColor, v)}
+                                className={`px-2 py-0.5 rounded text-[9px] font-bold ${
+                                  item.gstPercentage === v ? 'bg-blue-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                                }`}>{v}%</button>
+                            ))}
+                            <input type="number" min="0" max="28" value={item.gstPercentage}
+                              onChange={(e) => updateGst(item.id, item.selectedSize, item.selectedColor, parseFloat(e.target.value)||0)}
+                              className="w-14 px-2 py-0.5 text-[10px] rounded border border-blue-400/30 bg-white/60 dark:bg-slate-900/60 text-center font-bold focus:outline-none" />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Overall bill discount in review */}
+            <div className="p-3 rounded-xl bg-yellow-500/5 border border-yellow-400/20 space-y-2">
+              <p className="text-[9px] font-bold text-yellow-600 uppercase">Overall Bill Discount</p>
+              <div className="flex gap-1.5 items-center">
+                <button onClick={() => setOverallDiscType('pct')} className={`px-2 py-1 rounded text-[9px] font-bold border ${ overallDiscType==='pct' ? 'bg-yellow-500 text-white border-yellow-500' : 'border-slate-300 dark:border-slate-700 text-slate-500' }`}>%</button>
+                <button onClick={() => setOverallDiscType('flat')} className={`px-2 py-1 rounded text-[9px] font-bold border ${ overallDiscType==='flat' ? 'bg-yellow-500 text-white border-yellow-500' : 'border-slate-300 dark:border-slate-700 text-slate-500' }`}>₹ Flat</button>
+                <input type="number" min="0" placeholder={overallDiscType==='pct'?'e.g. 10':'e.g. 100'} value={overallDiscValue}
+                  onChange={(e) => setOverallDiscValue(e.target.value)}
+                  className="flex-1 px-2 py-1 text-xs rounded-lg border border-yellow-400/30 bg-white/60 dark:bg-slate-900/60 font-bold text-center focus:outline-none focus:ring-1 focus:ring-yellow-400" />
+                {overallDiscValue && <button onClick={() => setOverallDiscValue('')} className="text-[10px] text-slate-400 hover:text-danger">✕</button>}
+              </div>
+            </div>
+
+            {/* Live totals summary */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-sm">
+              <div className="flex justify-between text-slate-500"><span>Subtotal (MRP)</span><span className="font-sans">₹{totals.subtotal}</span></div>
+              <div className="flex justify-between text-danger"><span>Total Discount</span><span className="font-sans">-₹{totals.discountTotal}</span></div>
+              <div className="flex justify-between text-slate-500"><span>GST (incl.)</span><span className="font-sans">₹{totals.gstTotal}</span></div>
+              <div className="flex justify-between font-black text-base border-t border-slate-200 dark:border-slate-700 pt-2">
+                <span>Grand Total</span>
+                <span className="text-emerald-500 font-sans">₹{totals.grandTotal}</span>
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex gap-3">
+              <button onClick={() => setShowFinalReview(false)} className="flex-1 glass-btn-secondary flex items-center justify-center gap-1 text-xs">← Modify Bill</button>
+              <button
+                onClick={() => { setShowFinalReview(false); setShowPayment(true); }}
+                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all"
+              >
+                <CreditCard className="w-4 h-4" /> Proceed to Payment →
+              </button>
+            </div>
           </motion.div>
         </div>
       )}
@@ -730,19 +1224,47 @@ export const POSBilling: React.FC = () => {
             )}
 
             <div className="flex gap-2">
-              <button 
-                disabled={isSubmitting} 
-                onClick={() => setShowPayment(false)} 
-                className="flex-1 glass-btn-secondary"
-              >
-                Cancel
+              <button disabled={isSubmitting} onClick={() => { setShowPayment(false); setShowFinalReview(true); }} className="flex-1 glass-btn-secondary">
+                ← Back
               </button>
-              <button 
-                disabled={isSubmitting} 
-                onClick={handlePaymentSubmit} 
-                className="flex-1 glass-btn-primary"
+              <button
+                disabled={isSubmitting}
+                onClick={() => setShowConfirm(true)}
+                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all"
               >
-                {isSubmitting ? 'Authorizing...' : 'Complete Sale'}
+                <Check className="w-4 h-4" /> Confirm &amp; Complete Sale
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* ── CONFIRMATION DIALOG ── */}
+      {showConfirm && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="glass-card max-w-sm w-full p-6 space-y-5 text-center">
+            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/10 flex items-center justify-center">
+              <Check className="w-8 h-8 text-emerald-500" />
+            </div>
+            <div>
+              <h3 className="font-black text-lg">Confirm Sale?</h3>
+              <p className="text-slate-400 text-sm mt-1">This will finalize the bill and cannot be undone.</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-4 text-left space-y-1.5 text-sm">
+              <div className="flex justify-between"><span className="text-slate-500">Customer</span><span className="font-semibold">{customer?.name || 'Walk-in'}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Items</span><span className="font-semibold">{items.length} item(s)</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Discount</span><span className="font-semibold text-danger">-₹{totals.discountTotal}</span></div>
+              <div className="flex justify-between text-base font-black border-t border-slate-200 dark:border-slate-700 pt-2"><span>Grand Total</span><span className="text-emerald-500 font-sans">₹{totals.grandTotal}</span></div>
+              <div className="flex justify-between text-[10px] text-slate-400"><span>Payment</span><span className="font-semibold uppercase">{paymentMethod}</span></div>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setShowConfirm(false)} disabled={isSubmitting} className="flex-1 glass-btn-secondary text-sm">← Go Back</button>
+              <button
+                onClick={() => { setShowConfirm(false); handlePaymentSubmit(); }}
+                disabled={isSubmitting}
+                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-lg"
+              >
+                {isSubmitting ? 'Processing...' : '✓ Complete Sale'}
               </button>
             </div>
           </motion.div>
@@ -783,7 +1305,7 @@ export const POSBilling: React.FC = () => {
                   <div className="text-center space-y-2">
                     <img src="/logo.png" alt="THE RIDERS" className="w-12 h-12 mx-auto object-contain bg-slate-950 rounded-lg p-0.5" />
                     <h2 className="text-lg font-black tracking-tighter">THE RIDERS MENS WEAR</h2>
-                    <p className="text-[10px]">100 Feet Road, Indiranagar, Bangalore<br/>Instagram: @theriders_menswear<br/>GSTIN: 29ABCDE1234F1Z5</p>
+                    <p className="text-[10px]">NEAR BAJAJ SHOWROOM, VAIYAPAMALAI<br/>RASIPURAM - THITUCHENGODU MAIN ROAD<br/>Insta: @the_riders_mens_wear | Ph: 9942443037</p>
                     <p className="text-[10px]">--------------------------------</p>
                     <div className="text-left text-[10px] space-y-1">
                       <p><b>Bill #</b>: {invoiceDetails.saleNumber}</p>
@@ -837,7 +1359,7 @@ export const POSBilling: React.FC = () => {
                         </div>
                         <div>
                           <h2 className="text-2xl font-black tracking-tight text-primary">THE RIDERS MENS WEAR</h2>
-                          <p className="text-slate-500 mt-1">Premium Men's Fashion Retail Outlet<br/>100 Feet Road, Indiranagar, Bangalore, 560038<br/>Instagram: @theriders_menswear<br/>GSTIN: 29ABCDE1234F1Z5</p>
+                          <p className="text-slate-500 mt-1">NEAR BAJAJ SHOWROOM, VAIYAPAMALAI<br/>RASIPURAM - THITUCHENGODU MAIN ROAD<br/>Instagram: @the_riders_mens_wear | Contact: 9942443037</p>
                         </div>
                       </div>
                       <div className="text-right">

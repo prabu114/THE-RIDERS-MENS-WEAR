@@ -362,8 +362,8 @@ ON DUPLICATE KEY UPDATE category=category;
 -- 10. Settings Seed
 INSERT INTO settings (setting_key, setting_value) VALUES
 ('shop_name', 'THE RIDERS MENS WEAR'),
-('shop_address', '100 Feet Road, Indiranagar, Bangalore, Karnataka - 560038'),
-('shop_phone', '+91 80 4912 3456'),
+('shop_address', 'NEAR BAJAJ SHOWROOM, VAIYAPAMALAI, RASIPURAM - THITUCHENGODU MAIN ROAD'),
+('shop_phone', '9942443037'),
 ('shop_email', 'billing@theriders.com'),
 ('shop_gstin', '29ABCDE1234F1Z5'),
 ('currency_symbol', '₹'),

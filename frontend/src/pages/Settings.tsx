@@ -8,8 +8,8 @@ export const Settings: React.FC = () => {
   
   // States mapping keys
   const [shopName, setShopName] = useState('THE RIDERS MENS WEAR');
-  const [shopAddress, setShopAddress] = useState('100 Feet Road, Indiranagar, Bangalore');
-  const [shopPhone, setShopPhone] = useState('+91 80 4912 3456');
+  const [shopAddress, setShopAddress] = useState('NEAR BAJAJ SHOWROOM, VAIYAPAMALAI, RASIPURAM - THITUCHENGODU MAIN ROAD');
+  const [shopPhone, setShopPhone] = useState('9942443037');
   const [shopEmail, setShopEmail] = useState('billing@theriders.com');
   const [shopGstin, setShopGstin] = useState('29ABCDE1234F1Z5');
   const [currencySymbol, setCurrencySymbol] = useState('₹');

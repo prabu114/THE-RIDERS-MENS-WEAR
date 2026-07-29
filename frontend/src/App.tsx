@@ -12,9 +12,10 @@ import { Reports } from './pages/Reports';
 import { Employees } from './pages/Employees';
 import { Expenses } from './pages/Expenses';
 import { Settings } from './pages/Settings';
+import { BillHistory } from './pages/BillHistory';
 import { 
   LayoutDashboard, ShoppingCart, Shirt, Users2, Truck, 
-  BarChart3, Settings2, LogOut, Sun, Moon, Sparkles, User, HelpCircle, Users, CreditCard
+  BarChart3, Settings2, LogOut, Sun, Moon, Sparkles, User, HelpCircle, Users, CreditCard, Receipt
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -62,6 +63,7 @@ const RouterShell: React.FC<RouterShellProps> = ({ darkMode, setDarkMode, user, 
   const navigationItems = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
     { name: 'POS Terminal', path: '/pos', icon: ShoppingCart, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
+    { name: 'Bill History', path: '/bill-history', icon: Receipt, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
     { name: 'Clothing Stock', path: '/products', icon: Shirt, roles: ['ROLE_ADMIN', 'ROLE_MANAGER'] },
     { name: 'CRM Customers', path: '/customers', icon: Users2, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
     { name: 'Suppliers', path: '/suppliers', icon: Truck, roles: ['ROLE_ADMIN', 'ROLE_MANAGER'] },
@@ -188,6 +190,7 @@ const RouterShell: React.FC<RouterShellProps> = ({ darkMode, setDarkMode, user, 
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/pos" element={<POSBilling />} />
+                  <Route path="/bill-history" element={<BillHistory />} />
                   <Route path="/products" element={<Products />} />
                   <Route path="/customers" element={<Customers />} />
                   <Route path="/suppliers" element={<Suppliers />} />

@@ -36,10 +36,10 @@ public class Product {
     @JoinColumn(name = "brand_id")
     private Brand brand;
 
-    @Column(length = 30)
+    @Column(length = 50)
     private String color;
 
-    @Column(length = 10)
+    @Column(length = 20)
     private String size;
 
     @Column(length = 50)

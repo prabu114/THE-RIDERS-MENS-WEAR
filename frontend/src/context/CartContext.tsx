@@ -41,6 +41,7 @@ interface CartContextType {
   removeFromCart: (productId: number, size: string, color: string) => void;
   updateQuantity: (productId: number, size: string, color: string, qty: number) => void;
   updateDiscount: (productId: number, size: string, color: string, discount: number) => void;
+  updateGst: (productId: number, size: string, color: string, gst: number) => void;
   setCustomer: (customer: LoyaltyCustomer | null) => void;
   setCouponCode: (coupon: string) => void;
   setCartNotes: (notes: string) => void;
@@ -143,6 +144,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   };
 
+  const updateGst = (productId: number, size: string, color: string, gst: number) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === productId && item.selectedSize === size && item.selectedColor === color
+          ? { ...item, gstPercentage: Math.max(0, Math.min(28, gst)) }
+          : item
+      )
+    );
+  };
+
   const setCustomer = (cust: LoyaltyCustomer | null) => {
     setCustomerState(cust || WALK_IN_CUSTOMER);
   };
@@ -230,6 +241,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         removeFromCart,
         updateQuantity,
         updateDiscount,
+        updateGst,
         setCustomer,
         setCouponCode,
         setCartNotes,

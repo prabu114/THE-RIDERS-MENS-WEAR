@@ -60,7 +60,7 @@ public class DocumentExportService {
         document.add(title);
 
         com.itextpdf.text.Font subtitleFont = FontFactory.getFont(FontFactory.HELVETICA, 10, BaseColor.DARK_GRAY);
-        Paragraph subtitle = new Paragraph("100 Feet Road, Indiranagar, Bangalore, Karnataka - 560038\nGSTIN: 29ABCDE1234F1Z5 | Phone: +91 80 4912 3456", subtitleFont);
+        Paragraph subtitle = new Paragraph("NEAR BAJAJ SHOWROOM, VAIYAPAMALAI, RASIPURAM - THITUCHENGODU MAIN ROAD\nInstagram: @the_riders_mens_wear | Contact: 9942443037", subtitleFont);
         subtitle.setAlignment(Element.ALIGN_CENTER);
         subtitle.setSpacingAfter(20);
         document.add(subtitle);

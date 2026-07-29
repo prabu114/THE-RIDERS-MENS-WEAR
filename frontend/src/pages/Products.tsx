@@ -422,9 +422,10 @@ export const Products: React.FC = () => {
               <button onClick={() => setShowCodesModal(false)} className="text-xs font-bold text-slate-400 hover:text-slate-200">Close</button>
             </div>
             
-            <div className="flex flex-col items-center gap-6 py-4 bg-white rounded-2xl p-4">
-              <div className="text-center space-y-2 w-full">
-                <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block">Standard Barcode</span>
+            <div className="flex flex-col items-center gap-6 py-4 bg-white rounded-2xl p-4 text-black">
+              {/* Barcode Section */}
+              <div className="text-center space-y-2 w-full border-b border-slate-100 pb-4">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Standard Barcode (Code128)</span>
                 <img 
                   src={`/api/products/${selectedProductCodes.id}/barcode`} 
                   alt="Barcode" 
@@ -434,10 +435,33 @@ export const Products: React.FC = () => {
                   }}
                 />
                 <span className="font-mono text-xs font-bold text-black block">{selectedProductCodes.barcode || selectedProductCodes.sku}</span>
+                <button
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(`/api/products/${selectedProductCodes.id}/barcode`, {
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('elite_token')}` }
+                      });
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `barcode-${selectedProductCodes.sku}.png`;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                    } catch {
+                      alert('Could not download barcode PNG.');
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-colors shadow flex items-center justify-center gap-1 mx-auto mt-1"
+                >
+                  📥 Download Barcode PNG
+                </button>
               </div>
 
-              <div className="text-center space-y-2">
-                <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block">Dynamic QR Code</span>
+              {/* QR Code Section */}
+              <div className="text-center space-y-2 w-full">
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Dynamic QR Code</span>
                 <img 
                   src={`/api/products/${selectedProductCodes.id}/qrcode`} 
                   alt="QR Code" 
@@ -446,6 +470,28 @@ export const Products: React.FC = () => {
                     (e.target as HTMLImageElement).src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`SKU:${selectedProductCodes.sku} | Price:${selectedProductCodes.sellingPrice}`)}`;
                   }}
                 />
+                <button
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(`/api/products/${selectedProductCodes.id}/qrcode`, {
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('elite_token')}` }
+                      });
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `qrcode-${selectedProductCodes.sku}.png`;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                    } catch {
+                      alert('Could not download QR code PNG.');
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors shadow flex items-center justify-center gap-1 mx-auto mt-1"
+                >
+                  📥 Download QR Code PNG
+                </button>
               </div>
             </div>
           </motion.div>
