@@ -1,10 +1,9 @@
 services:
   - type: web
     name: riders-mens-wear-backend
-    env: java
-    rootDir: backend
-    buildCommand: ./mvnw clean package
-    startCommand: java -jar target/*.jar
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
     envVars:
       - key: PORT
         value: 8080
