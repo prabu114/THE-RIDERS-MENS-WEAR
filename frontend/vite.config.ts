@@ -8,7 +8,7 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: 'https://the-riders-mens-wear-1.onrender.com',
         changeOrigin: true,
         secure: false
       }

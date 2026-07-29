@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
-import { Login } from './pages/Login';
+import { Landing } from './pages/auth/Landing';
+import { AdminLogin } from './pages/auth/AdminLogin';
+import { EmployeeSelect } from './pages/auth/EmployeeSelect';
+import { EmployeeLogin } from './pages/auth/EmployeeLogin';
 import { Dashboard } from './pages/Dashboard';
 import { POSBilling } from './pages/POSBilling';
 import { Products } from './pages/Products';
@@ -13,6 +16,7 @@ import { Employees } from './pages/Employees';
 import { Expenses } from './pages/Expenses';
 import { Settings } from './pages/Settings';
 import { BillHistory } from './pages/BillHistory';
+import { DashboardRouter } from './components/DashboardRouter';
 import { 
   LayoutDashboard, ShoppingCart, Shirt, Users2, Truck, 
   BarChart3, Settings2, LogOut, Sun, Moon, Sparkles, User, HelpCircle, Users, CreditCard, Receipt
@@ -35,15 +39,20 @@ const AppShell: React.FC = () => {
     }
   }, [darkMode]);
 
+  // Unauthenticated routes
   if (!isAuthenticated) {
     return (
       <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Landing />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/employee" element={<EmployeeSelect />} />
+        <Route path="/employee/login" element={<EmployeeLogin />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
   }
 
+  // Authenticated shell
   return (
     <RouterShell darkMode={darkMode} setDarkMode={setDarkMode} user={user} logout={logout} />
   );
@@ -61,7 +70,7 @@ const RouterShell: React.FC<RouterShellProps> = ({ darkMode, setDarkMode, user, 
   const navigate = useNavigate();
 
   const navigationItems = [
-    { name: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
+    { name: 'Dashboard', path: user?.role === 'ROLE_ADMIN' ? '/admin/dashboard' : '/employee/dashboard', icon: LayoutDashboard, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
     { name: 'POS Terminal', path: '/pos', icon: ShoppingCart, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
     { name: 'Bill History', path: '/bill-history', icon: Receipt, roles: ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_CASHIER'] },
     { name: 'Clothing Stock', path: '/products', icon: Shirt, roles: ['ROLE_ADMIN', 'ROLE_MANAGER'] },
@@ -75,7 +84,7 @@ const RouterShell: React.FC<RouterShellProps> = ({ darkMode, setDarkMode, user, 
 
   const handleLogoutClick = () => {
     logout();
-    navigate('/login');
+    navigate('/');
   };
 
   // Filter routes based on user role authorization boundaries
@@ -114,7 +123,8 @@ const RouterShell: React.FC<RouterShellProps> = ({ darkMode, setDarkMode, user, 
             <nav className="space-y-1">
               {allowedItems.map((item) => {
                 const Icon = item.icon;
-                const isActive = location.pathname === item.path;
+                const isActive = location.pathname === item.path || 
+                                 (item.path.includes('dashboard') && location.pathname === '/');
                 return (
                   <Link
                     key={item.name}
@@ -188,7 +198,10 @@ const RouterShell: React.FC<RouterShellProps> = ({ darkMode, setDarkMode, user, 
                 className="h-full"
               >
                 <Routes>
-                  <Route path="/" element={<Dashboard />} />
+                  {/* Redirect root to dashboard based on role */}
+                  <Route path="/" element={<Navigate to={user?.role === 'ROLE_ADMIN' ? '/admin/dashboard' : '/employee/dashboard'} replace />} />
+                  <Route path="/admin/dashboard" element={<Dashboard />} />
+                  <Route path="/employee/dashboard" element={<DashboardRouter />} />
                   <Route path="/pos" element={<POSBilling />} />
                   <Route path="/bill-history" element={<BillHistory />} />
                   <Route path="/products" element={<Products />} />
@@ -198,6 +211,7 @@ const RouterShell: React.FC<RouterShellProps> = ({ darkMode, setDarkMode, user, 
                   <Route path="/expenses" element={<Expenses />} />
                   <Route path="/reports" element={<Reports />} />
                   <Route path="/settings" element={<Settings />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </motion.div>
             </AnimatePresence>
