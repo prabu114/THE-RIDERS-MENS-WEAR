@@ -1,3 +1,4 @@
+
 {
   "name": "elitewear-pos-frontend",
   "private": true,
@@ -26,4 +27,5 @@
     "typescript": "^5.2.2",
     "vite": "^5.2.0"
   }
+
 }
