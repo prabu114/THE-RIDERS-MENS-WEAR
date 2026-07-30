@@ -36,7 +36,7 @@ export const Landing: React.FC = () => {
   }, []);
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-slate-950 font-sans flex items-center justify-center">
+    <div className="relative min-h-screen w-full overflow-y-auto overflow-x-hidden bg-slate-950 font-sans flex items-center justify-center py-24">
       
       {/* Background Slider */}
       <AnimatePresence mode="wait">
@@ -129,18 +129,19 @@ export const Landing: React.FC = () => {
           </button>
         </motion.div>
 
-        {/* Footer */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 1, delay: 1 }}
-          className="absolute bottom-8 left-0 right-0 text-center"
-        >
-          <p className="text-xs text-slate-600 tracking-widest uppercase">
-            © 2026 THE RIDERS MENS WEAR · Premium Enterprise POS
-          </p>
-        </motion.div>
       </div>
+
+      {/* Footer */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 1, delay: 1 }}
+        className="absolute bottom-8 left-0 right-0 text-center z-10"
+      >
+        <p className="text-xs text-slate-600 tracking-widest uppercase">
+          © 2026 THE RIDERS MENS WEAR · Premium Enterprise POS
+        </p>
+      </motion.div>
     </div>
   );
 };
