@@ -13,6 +13,7 @@ import com.elitewear.pos.repository.SaleRepository;
 import com.elitewear.pos.repository.ReturnRepository;
 import com.elitewear.pos.repository.ReturnItemRepository;
 import com.elitewear.pos.service.DocumentExportService;
+import com.elitewear.pos.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -40,6 +41,7 @@ public class SaleController {
     private final ReturnRepository returnRepository;
     private final ReturnItemRepository returnItemRepository;
     private final DocumentExportService exportService;
+    private final NotificationService notificationService;
 
     @GetMapping
     public List<Sale> getAllSales() {
@@ -147,6 +149,11 @@ public class SaleController {
         }
 
         Sale savedSale = saleRepository.save(sale);
+
+        // Async notifications
+        notificationService.notifyCustomer(savedSale);
+        notificationService.notifyShopOwner(savedSale);
+
         return ResponseEntity.ok(savedSale);
     }
 

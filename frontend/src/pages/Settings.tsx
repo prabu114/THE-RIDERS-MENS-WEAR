@@ -10,6 +10,7 @@ export const Settings: React.FC = () => {
   const [shopName, setShopName] = useState('THE RIDERS MENS WEAR');
   const [shopAddress, setShopAddress] = useState('NEAR BAJAJ SHOWROOM, VAIYAPAMALAI, RASIPURAM - THITUCHENGODU MAIN ROAD');
   const [shopPhone, setShopPhone] = useState('9942443037');
+  const [ownerPhone, setOwnerPhone] = useState('9942443037');
   const [shopEmail, setShopEmail] = useState('billing@theriders.com');
   const [shopGstin, setShopGstin] = useState('29ABCDE1234F1Z5');
   const [currencySymbol, setCurrencySymbol] = useState('₹');
@@ -29,6 +30,8 @@ export const Settings: React.FC = () => {
         if (addrSet) setShopAddress(addrSet.settingValue);
         const phSet = data.find((s: any) => s.settingKey === 'shop_phone');
         if (phSet) setShopPhone(phSet.settingValue);
+        const ownerPhSet = data.find((s: any) => s.settingKey === 'owner_phone_number');
+        if (ownerPhSet) setOwnerPhone(ownerPhSet.settingValue);
         const emSet = data.find((s: any) => s.settingKey === 'shop_email');
         if (emSet) setShopEmail(emSet.settingValue);
         const gstSet = data.find((s: any) => s.settingKey === 'shop_gstin');
@@ -54,6 +57,7 @@ export const Settings: React.FC = () => {
       { settingKey: 'shop_name', settingValue: shopName },
       { settingKey: 'shop_address', settingValue: shopAddress },
       { settingKey: 'shop_phone', settingValue: shopPhone },
+      { settingKey: 'owner_phone_number', settingValue: ownerPhone },
       { settingKey: 'shop_email', settingValue: shopEmail },
       { settingKey: 'shop_gstin', settingValue: shopGstin },
       { settingKey: 'currency_symbol', settingValue: currencySymbol },
@@ -70,9 +74,13 @@ export const Settings: React.FC = () => {
       });
       if (res.ok) {
         setIsSaved(true);
+      } else {
+        const errorText = await res.text();
+        alert("Failed to save: " + res.status + " - " + errorText);
       }
-    } catch (err) {
-      setIsSaved(true);
+    } catch (err: any) {
+      alert("Network error: " + err.message);
+      console.error(err);
     } finally {
       setLoading(false);
       setTimeout(() => setIsSaved(false), 3000);
@@ -163,10 +171,14 @@ export const Settings: React.FC = () => {
               <input type="text" value={shopAddress} onChange={(e) => setShopAddress(e.target.value)} className="glass-input text-xs font-semibold" required />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Contact Phone</label>
                 <input type="text" value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} className="glass-input text-xs font-semibold" required />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Owner Phone (Alerts)</label>
+                <input type="text" value={ownerPhone} onChange={(e) => setOwnerPhone(e.target.value)} className="glass-input text-xs font-semibold" required />
               </div>
               <div>
                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Contact Email</label>
