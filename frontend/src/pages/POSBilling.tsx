@@ -298,7 +298,7 @@ export const POSBilling: React.FC = () => {
     }
 
     const payload = {
-      customerId: customer?.id || 1,
+      customerId: customer?.id || null,
       cashierId: user?.id || 1,
       subtotal: totals.subtotal,
       discountAmount: totals.discountTotal,
